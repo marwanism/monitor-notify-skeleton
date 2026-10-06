@@ -109,3 +109,35 @@ def get_database() -> Any:
             "Call runtime.set_database() at startup."
         )
     return db
+
+
+# ---------------------------------------------------------------------------
+# Health server
+# ---------------------------------------------------------------------------
+
+def start_health_server(
+    *,
+    port: Optional[int] = None,
+    host: Optional[str] = None,
+) -> Optional[ThreadingHTTPServer]:
+    """Start the process-wide health server if not already running.
+
+    Idempotent: returns the existing server on repeated calls. Returns
+    None if the session manager has not been published; the caller
+    should call this after set_session_manager().
+    """
+    global _health_server
+    with _LOCK:
+        if _health_server is not None:
+            return _health_server
+        manager = _session_manager
+
+    if manager is None:
+        return None
+
+    from .observability.health import start_health_server as _start
+
+    server = _start(manager, port=port, host=host)
+    with _LOCK:
+        _health_server = server
+    return server
