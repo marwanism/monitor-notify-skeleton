@@ -1,26 +1,29 @@
 """Notification delivery pipeline.
 
-The pipeline has three parts:
+Three pieces:
 
-  1. The polling engine's evaluator decides a notification is warranted
-     and calls `notifier.build_payload(watch, observation, reason)`.
-  2. The engine hands the payload to the notification repository, which
-     stores it in the queue.
-  3. The consumer (this package) claims batches from the queue,
-     delivers them via the notifier's async `deliver()`, and marks them
-     delivered or releases the claim for retry.
+  * `build_discord_payload` — the canonical payload shape, shared by
+    every notifier so the monitor and discord roles agree on what a
+    queue entry looks like.
 
-The consumer and the notifier are decoupled: the consumer takes any
-BaseNotifier, and the notifier does not know about the queue. This lets
-an implementation swap delivery targets (Discord, Slack, email) by
-providing a different notifier, without touching the consumer.
+  * `DiscordNotifier` — builds and delivers payloads as Discord embeds.
+    Used by the discord and combined roles.
 
-The default notifier shipped with the skeleton renders a payload as a
-Discord embed. The default consumer calls it from an async loop that
-main.py wires into the Discord client's task scheduler.
+  * `PayloadOnlyNotifier` — builds payloads but refuses to deliver.
+    Used by the monitor role.
+
+  * `NotificationConsumer` — claims and delivers a batch from the
+    queue. Used by the discord and combined roles.
 """
 
 from .consumer import NotificationConsumer
 from .discord import DiscordNotifier
+from .payload import build_discord_payload
+from .payload_only import PayloadOnlyNotifier
 
-__all__ = ["DiscordNotifier", "NotificationConsumer"]
+__all__ = [
+    "DiscordNotifier",
+    "NotificationConsumer",
+    "PayloadOnlyNotifier",
+    "build_discord_payload",
+]

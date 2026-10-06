@@ -1,35 +1,26 @@
 """Discord bot factory.
 
-`create_bot` is the single entry point that builds the client, wires
-the notifier and consumer, registers the framework's event handlers
-and commands, and optionally registers discovery modules and the
-subscription module. It returns a configured `commands.Bot` that the
-caller runs with `bot.run(TOKEN)`.
-
-Why the consumer is constructed here rather than passed in:
-
-  The notifier needs a reference to the bot. The events module needs
-  a reference to the consumer. Passing the consumer in from outside
-  forces the caller to construct the bot, then the notifier, then the
-  consumer, then hand the consumer back to a second registration
-  function. Building it in one place keeps the wiring local and
-  eliminates the risk of the caller forgetting a step.
-
-Roles:
-
-  Only the `discord` and `combined` roles call this function. The
-  `monitor` role has no Discord client.
+`create_bot` returns a `BotRuntime` holding the client, the notifier,
+and the consumer. Combined mode pulls the notifier out of the runtime
+to hand it to the polling engine; the discord role ignores it.
 """
 from __future__ import annotations
 
 import logging
+from dataclasses import dataclass
 from typing import List, Optional, Sequence
 
 import discord
 from discord.ext import commands
 
-from ..config import ALERT_CLAIM_TIMEOUT_SECONDS, ALERT_CONSUMER_BATCH_SIZE, CONTAINER_ID
+from ..config import (
+    ALERT_CLAIM_TIMEOUT_SECONDS,
+    ALERT_CONSUMER_BATCH_SIZE,
+    CONTAINER_ID,
+    ENABLE_SUBSCRIPTIONS,
+)
 from ..interfaces.discovery import BaseDiscovery
+from ..interfaces.notifier import BaseNotifier
 from ..notifications.consumer import NotificationConsumer
 from ..notifications.discord import DiscordNotifier
 from ..persistence.base import Database
@@ -39,13 +30,27 @@ from .events import register_events
 logger = logging.getLogger(__name__)
 
 
+@dataclass
+class BotRuntime:
+    bot: commands.Bot
+    notifier: BaseNotifier
+    consumer: NotificationConsumer
+
+
 def create_bot(
     *,
     database: Database,
     discovery_modules: Optional[Sequence[BaseDiscovery]] = None,
     consumer_id: Optional[str] = None,
-) -> commands.Bot:
-    """Build and configure the Discord client."""
+    notifier: Optional[BaseNotifier] = None,
+) -> BotRuntime:
+    """Build and configure the Discord client.
+
+    `notifier` is optional; when omitted a `DiscordNotifier` is created
+    and bound to the bot inside this function. Callers that want to
+    share the notifier with a polling engine (combined role) can create
+    it first and pass it in; the notifier is bound to the bot regardless.
+    """
 
     intents = discord.Intents.default()
     intents.message_content = True
@@ -57,7 +62,12 @@ def create_bot(
     # Notification pipeline
     # ------------------------------------------------------------------
 
-    notifier = DiscordNotifier(bot)
+    if notifier is None:
+        notifier = DiscordNotifier()
+
+    if isinstance(notifier, DiscordNotifier):
+        notifier.bind(bot)
+
     consumer = NotificationConsumer(
         repository=database.notifications,
         notifier=notifier,
@@ -67,19 +77,14 @@ def create_bot(
     )
 
     # ------------------------------------------------------------------
-    # Events (on_ready, error handler, alert consumer task)
+    # Events, core commands
     # ------------------------------------------------------------------
 
     register_events(bot, consumer=consumer)
-
-    # ------------------------------------------------------------------
-    # Core commands (always present)
-    # ------------------------------------------------------------------
-
     register_core_commands(bot)
 
     # ------------------------------------------------------------------
-    # Discovery modules (implementation-provided)
+    # Discovery modules
     # ------------------------------------------------------------------
 
     registered_discovery: List[str] = []
@@ -102,13 +107,8 @@ def create_bot(
         )
 
     # ------------------------------------------------------------------
-    # Subscriptions (optional, opt-in)
+    # Subscriptions (opt-in)
     # ------------------------------------------------------------------
-
-    try:
-        from ..config import ENABLE_SUBSCRIPTIONS
-    except Exception:
-        ENABLE_SUBSCRIPTIONS = False
 
     if ENABLE_SUBSCRIPTIONS:
         try:
@@ -120,4 +120,4 @@ def create_bot(
         except Exception:
             logger.exception("Failed to register subscription commands.")
 
-    return bot
+    return BotRuntime(bot=bot, notifier=notifier, consumer=consumer)
