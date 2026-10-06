@@ -226,17 +226,13 @@ MONITOR_PEER_URLS: tuple[str, ...] = tuple(
     if url.strip()
 )
 
-
 # ---------------------------------------------------------------------------
 # Optional: subscriptions / premium / Stripe
 # ---------------------------------------------------------------------------
+#
+# The framework only needs the on/off toggle. All Stripe-specific
+# values (API key, price ids, webhook port, channel ids) live in
+# monitor_notify.core.subscriptions.config and are read only when
+# the subscriptions package is imported.
 
 ENABLE_SUBSCRIPTIONS = _bool("ENABLE_SUBSCRIPTIONS", False)
-
-if ENABLE_SUBSCRIPTIONS:
-    STRIPE_API_KEY = _str("STRIPE_API_KEY")
-    STRIPE_WEBHOOK_SECRET = _str("STRIPE_WEBHOOK_SECRET")
-    STRIPE_RECURRING_PRICE_ID = _str("STRIPE_RECURRING_PRICE_ID")
-    STRIPE_WEBHOOK_PORT = _int("STRIPE_WEBHOOK_PORT", 3000)
-    ADMIN_CHANNEL_ID = _str("ADMIN_CHANNEL_ID")
-    SUBSCRIPTION_CHANNEL_ID = _str("SUBSCRIPTION_CHANNEL_ID")
