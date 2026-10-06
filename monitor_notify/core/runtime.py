@@ -83,3 +83,29 @@ def stop_health_server() -> None:
         server.shutdown()
     with contextlib.suppress(Exception):
         server.server_close()
+
+
+# ---------------------------------------------------------------------------
+# Database
+# ---------------------------------------------------------------------------
+
+_database: Optional[Any] = None
+
+
+def set_database(db: Optional[Any]) -> None:
+    """Publish the process-wide Database instance."""
+    global _database
+    with _LOCK:
+        _database = db
+
+
+def get_database() -> Any:
+    """Return the published Database instance or raise."""
+    with _LOCK:
+        db = _database
+    if db is None:
+        raise RuntimeError(
+            "The Database has not been initialized. "
+            "Call runtime.set_database() at startup."
+        )
+    return db
