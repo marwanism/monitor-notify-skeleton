@@ -29,16 +29,34 @@ from .health_sampler import (
     start_sampler,
     stop_sampler,
 )
+from .log_analysis import (
+    LogReport,
+    analyse as analyse_logs,
+    format_log_report,
+)
+from .reporting import (
+    build_duty_cycle_section,
+    build_fleet_health_report,
+    build_health_report,
+    build_log_report,
+)
 
 __all__ = [
     "ContainerSamples",
     "HealthSample",
     "HealthSampler",
+    "LogReport",
     "SourceCallAudit",
+    "analyse_logs",
+    "build_duty_cycle_section",
     "build_fleet_aggregate_section",
+    "build_fleet_health_report",
+    "build_health_report",
     "build_health_snapshot",
+    "build_log_report",
     "compute_fleet_coverage",
     "fetch_all_peers",
+    "format_log_report",
     "get_sampler",
     "local_samples",
     "start_health_server",
